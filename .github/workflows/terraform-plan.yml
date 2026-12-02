@@ -1,0 +1,78 @@
+name: terraform-plan
+
+# Runs `terraform plan` on every pull request that touches the infrastructure.
+# It never applies anything.
+on:
+  pull_request:
+    paths:
+      - "terraform/**"
+      - ".github/workflows/terraform-plan.yml"
+
+permissions:
+  contents: read
+  pull-requests: write # to post the plan as a PR comment
+
+concurrency:
+  group: terraform-plan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      # Auth with the key of the read-only `github-ci-plan` service account,
+      # stored as the GitHub secret GCP_SA_KEY (never in the repository).
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -check -recursive
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Validate
+        run: terraform validate
+
+      # `image` and `commit_sha` are deployed by the build/deploy workflow, so
+      # plan with whatever is currently running. The plan then shows only real
+      # infrastructure changes, not image drift.
+      - name: Read currently deployed image and commit
+        run: |
+          svc=$(gcloud run services describe api --region=europe-west1 --format=json)
+          echo "TF_VAR_image=$(echo "$svc" | jq -r '.spec.template.spec.containers[0].image')" >> "$GITHUB_ENV"
+          echo "TF_VAR_commit_sha=$(echo "$svc" | jq -r '.spec.template.spec.containers[0].env[] | select(.name=="COMMIT_SHA") | .value')" >> "$GITHUB_ENV"
+
+      - name: Plan
+        id: plan
+        shell: bash # explicit shell enables pipefail, so a failed plan fails the step
+        run: terraform plan -input=false -no-color -lock-timeout=60s | tee plan.txt
+
+      - name: Comment plan on the PR
+        if: always() && steps.plan.outcome != 'skipped'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let plan = fs.existsSync('terraform/plan.txt') ? fs.readFileSync('terraform/plan.txt', 'utf8') : '(no plan output)';
+            if (plan.length > 60000) plan = '...(truncated)\n' + plan.slice(-60000);
+            const status = '${{ steps.plan.outcome }}' === 'success' ? 'succeeded' : 'FAILED';
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: `### Terraform plan ${status}\n\`\`\`\n${plan}\n\`\`\``,
+            });

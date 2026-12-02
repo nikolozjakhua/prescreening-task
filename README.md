@@ -4,6 +4,8 @@ A small API on **Cloud Run**. It talks to **Cloud SQL (Postgres)** over a privat
 
 Live: `https://api-x5o5qkt5zq-ew.a.run.app/health` (project `prescreening-task`, region `europe-west1`)
 
+Open the full URL **with `/health`**. The root URL (`/`) has no page and returns 404. The first call after a quiet period can take a few seconds, because Cloud Run scales to zero.
+
 ## How it fits together
 
 ```

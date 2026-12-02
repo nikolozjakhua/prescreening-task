@@ -1,3 +1,4 @@
+# Open the URL with /health appended. The root path returns 404.
 output "service_url" {
   description = "Public URL of the API (GET /health)."
   value       = google_cloud_run_v2_service.app.uri

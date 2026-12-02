@@ -32,6 +32,29 @@ resource "google_cloud_run_v2_service" "app" {
           memory = "512Mi"
         }
       }
+
+      env {
+        name  = "PROJECT_ID"
+        value = var.project_id
+      }
+      env {
+        name  = "REGION"
+        value = var.region
+      }
+      env {
+        name  = "CANDIDATE"
+        value = var.candidate
+      }
+      env {
+        name  = "COMMIT_SHA"
+        value = var.commit_sha
+      }
+      env {
+        name  = "DB_HOST"
+        value = google_sql_database_instance.main.private_ip_address
+      }
+      # Secrets are NOT injected as env vars: the app reads them from
+      # Secret Manager at request time using its own service account.
     }
   }
 
@@ -48,7 +71,7 @@ resource "google_cloud_run_v2_service" "app" {
   }
 }
 
-# Public by design: the service must be reachable on a public URL.
+# Public by design: /health must be reachable on a public URL.
 resource "google_cloud_run_v2_service_iam_member" "public" {
   name     = google_cloud_run_v2_service.app.name
   location = google_cloud_run_v2_service.app.location

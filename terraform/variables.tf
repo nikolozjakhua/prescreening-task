@@ -4,8 +4,19 @@ variable "project_id" {
   default     = "prescreening-task"
 }
 
+variable "candidate" {
+  description = "Full name returned by /health."
+  type        = string
+  default     = "Nikoloz Jakhua"
+}
+
 variable "image" {
   description = "Full container image reference, tagged with the short git SHA."
+  type        = string
+}
+
+variable "commit_sha" {
+  description = "Short git SHA of the deployed commit, returned by /health."
   type        = string
 }
 
